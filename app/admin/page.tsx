@@ -6,7 +6,7 @@
 // ADMIN_EMAILS (el backend responde 404 al resto), solo lectura y sin datos
 // de los clientes finales. Backend: routes/admin.js, services/adminMetrics.js.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { apiAdminBusiness, apiAdminOverview, apiAdminSetManualBilling, apiAdminExtendTrial, apiAdminSetSpecialPlan, apiAdminSetRegion, getToken, type AdminBusinessDetail, type AdminBusinessRow, type AdminModels, type AdminOverview, type Money } from '@/lib/api'
+import { apiAdminBusiness, apiAdminOverview, apiAdminSetManualBilling, apiAdminExtendTrial, apiAdminSetSpecialPlan, apiAdminSetGrantedPlan, apiAdminSetRegion, getToken, type AdminBusinessDetail, type AdminBusinessRow, type AdminModels, type AdminOverview, type Money } from '@/lib/api'
 import { BrandLogo } from '@/components/brand/BrandLogo'
 
 const COUNTRY: Record<string, string> = { AR: 'Argentina', ES: 'España', UY: 'Uruguay', CL: 'Chile', MX: 'México' }
@@ -672,6 +672,7 @@ function Detail({ id, days, onClose, onChanged }: { id: string; days: number; on
             )}
             <ManualBilling id={d.id} current={d.owner?.manualBilling || null} onSaved={() => { apiAdminBusiness(id, days).then(setD).catch(() => {}); onChanged() }} />
             <SpecialPlan id={d.id} current={d.owner?.mpSpecialPlan || null} onSaved={() => { apiAdminBusiness(id, days).then(setD).catch(() => {}); onChanged() }} />
+            {d.owner && <GrantedPlan id={d.id} current={d.owner.grantedPlan || null} paysPlan={d.owner.pays && !d.owner.pays.manual} onSaved={() => { apiAdminBusiness(id, days).then(setD).catch(() => {}); onChanged() }} />}
             <div className="sa-card sa-gap">
               <div className="sa-ct">Escaneos por semana</div>
               <div className="sa-csub">Últimas 12 semanas</div>
@@ -847,6 +848,50 @@ function SpecialPlan({ id, current, onSaved }: { id: string; current: { plan: st
           <button className="sa-btn" type="submit" disabled={state === 'saving' || !planId.trim()}>{state === 'saving' ? 'Guardando…' : 'Guardar'}</button>
           {current && <button type="button" className="sa-link" onClick={() => save('')}>Quitar</button>}
           <button type="button" className="sa-link sa-muted" onClick={() => { setOpen(false); setState('idle') }}>Cancelar</button>
+          {state === 'error' && <p className="sa-err">{msg}</p>}
+        </form>
+      )}
+    </div>
+  )
+}
+
+// Plan otorgado: la cuenta tiene este plan aunque pague uno más barato (precio
+// promocional para los primeros clientes). No cambia el cobro: en Mercado Pago
+// sigue la suscripción que ya tiene. Las sincronizaciones lo respetan.
+function GrantedPlan({ id, current, paysPlan, onSaved }: { id: string; current: { plan: string; note: string | null } | null; paysPlan: boolean | null; onSaved: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [plan, setPlan] = useState(current?.plan.toLowerCase() || 'growth')
+  const [note, setNote] = useState(current?.note || '')
+  const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle')
+  const [msg, setMsg] = useState('')
+  async function save(value: string) {
+    setState('saving')
+    try {
+      await apiAdminSetGrantedPlan(id, value, note.trim())
+      setState('idle'); setOpen(false); onSaved()
+    } catch (e) {
+      setState('error'); setMsg((e as { error?: string })?.error || 'No se pudo guardar.')
+    }
+  }
+  return (
+    <div className="sa-card sa-gap sa-manual">
+      <div className="sa-card-head" style={{ marginBottom: open ? 10 : 0 }}>
+        <div>
+          <div className="sa-ct">Plan otorgado</div>
+          <div className="sa-csub">{current ? `${current.plan} sin cambiar lo que paga${current.note ? ` · ${current.note}` : ''}` : 'Para darle un plan mayor al que paga (precio promocional)'}</div>
+        </div>
+        {!open && <button className="sa-link" onClick={() => setOpen(true)}>{current ? 'Cambiar' : 'Otorgar'}</button>}
+      </div>
+      {open && (
+        <form className="sa-manual-form" onSubmit={e => { e.preventDefault(); save(plan) }}>
+          <select value={plan} onChange={e => setPlan(e.target.value)} aria-label="Plan a otorgar">
+            <option value="growth">Growth</option><option value="pro">Pro</option>
+          </select>
+          <input placeholder="Nota (ej. Primeros clientes)" value={note} maxLength={200} onChange={e => { setNote(e.target.value); setState('idle') }} aria-label="Nota interna" />
+          <button className="sa-btn" type="submit" disabled={state === 'saving'}>{state === 'saving' ? 'Guardando…' : 'Guardar'}</button>
+          {current && <button type="button" className="sa-link" onClick={() => save('')}>Quitar</button>}
+          <button type="button" className="sa-link sa-muted" onClick={() => { setOpen(false); setState('idle') }}>Cancelar</button>
+          {!paysPlan && <p className="sa-csub" style={{ width: '100%' }}>Esta cuenta todavía no paga por Mercado Pago o Stripe: el plan otorgado queda guardado y rige cuando contrate.</p>}
           {state === 'error' && <p className="sa-err">{msg}</p>}
         </form>
       )}

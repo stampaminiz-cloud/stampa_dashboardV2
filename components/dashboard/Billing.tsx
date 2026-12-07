@@ -141,7 +141,13 @@ export function PlanModal({ billing, ownerEmail, onClose, onDone }: { billing: B
   }, [])
 
   const periods = useMemo(() => Array.from(new Set((plans || []).map(p => p.period))), [plans])
-  const visible = (plans || []).filter(p => p.period === period)
+  // Plan otorgado (precio promocional): no se ofrecen planes menores al que
+  // tiene, y su tarjeta muestra lo que de verdad paga.
+  const granted = billing?.access === 'active' ? billing.grantedPlan || null : null
+  const RANK: Record<string, number> = { starter: 1, growth: 2, pro: 3, enterprise: 4 }
+  const visible = (plans || []).filter(p => p.period === period && (!granted || (RANK[p.plan] || 0) >= (RANK[granted.plan.toLowerCase()] || 0)))
+  const isGrantedPlan = (p: BillingPlan) => !!granted && p.plan === granted.plan.toLowerCase()
+  const paidPrice = (p: BillingPlan) => (plans || []).find(x => x.plan === granted?.billedPlan.toLowerCase() && x.period === p.period) || null
   const currentKey = billing?.access === 'active' ? `${billing.plan.toLowerCase()}:${billing.period}` : null
 
   async function onSubmit(formData: any) {
@@ -193,9 +199,9 @@ export function PlanModal({ billing, ownerEmail, onClose, onDone }: { billing: B
                 {visible.map(p => (
                   <button key={`${p.plan}:${p.period}`} className={`bl-plan${selected === p ? ' bl-plan--on' : ''}`} onClick={() => setSelected(p)}>
                     <div className="bl-plan-name">{p.name}</div>
-                    <div className="bl-plan-price">{fmtMoney(p.amount, p.currency)}</div>
+                    <div className="bl-plan-price">{isGrantedPlan(p) ? (paidPrice(p) ? fmtMoney(paidPrice(p)!.amount, paidPrice(p)!.currency) : '') : fmtMoney(p.amount, p.currency)}</div>
                     <div className="bl-plan-per">{p.period === 'annual' ? 'por año' : 'por mes'}{tax(p)}</div>
-                    {currentKey === `${p.plan}:${p.period}` && <div className="bl-plan-tag">Tu plan actual</div>}
+                    {currentKey === `${p.plan}:${p.period}` && <div className="bl-plan-tag">{isGrantedPlan(p) ? 'Tu plan actual · precio promocional' : 'Tu plan actual'}</div>}
                     {billing?.access === 'trial' && billing.plan.toLowerCase() === p.plan && <div className="bl-plan-tag">En prueba</div>}
                   </button>
                 ))}
