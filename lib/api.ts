@@ -282,7 +282,7 @@ export interface AdminOverview {
 }
 export interface AdminBusinessDetail {
   id: string; name: string; createdAt: string; isActive: boolean; country: string
-  owner: { email: string; phone: string | null; plan: string; access: string; billingStatus: string | null; period: string | null; trialEndsAt: string | null; nextPaymentDate: string | null; pays: { currency: string; monthly: number; manual?: boolean } | null; manualBilling: { amount: number; currency: string } | null; mpSpecialPlan?: { plan: string; planId: string } | null; region: 'AR' | 'ES' | 'EU'; provider: string | null } | null
+  owner: { email: string; phone: string | null; plan: string; access: string; billingStatus: string | null; period: string | null; trialEndsAt: string | null; nextPaymentDate: string | null; pays: { currency: string; monthly: number; manual?: boolean } | null; manualBilling: { amount: number; currency: string } | null; mpSpecialPlan?: { plan: string; planId: string } | null; grantedPlan?: { plan: string; note: string | null; since: string | null } | null; region: 'AR' | 'ES' | 'EU'; provider: string | null } | null
   period: { days: number; scans: number; redeems: number; newCustomers: number }
   customers: number; passes: { total: number; apple: number; google: number }
   weeks: string[]; scansWeekly: number[]
@@ -313,6 +313,12 @@ export async function apiAdminExtendTrial(id: string, days: number) {
 // Plan especial de Mercado Pago (ej. Pro al precio de Growth). planId vacío lo borra.
 export async function apiAdminSetSpecialPlan(id: string, plan: string, planId: string) {
   return request<{ ok: boolean; mpSpecialPlan: { plan: string; planId: string } | null }>(`/api/admin/businesses/${id}/special-plan`, { method: 'PATCH', body: { plan, planId } })
+}
+
+// Plan otorgado: la cuenta tiene ese plan pagando el que ya paga (precio
+// promocional). plan vacío lo saca.
+export async function apiAdminSetGrantedPlan(id: string, plan: string, note: string) {
+  return request<{ plan: string; billedPlan: string; grantedPlan: { plan: string; note: string | null } | null }>(`/api/admin/businesses/${id}/granted-plan`, { method: 'PATCH', body: { plan, note } })
 }
 
 // Cambiar la contraseña cierra las otras sesiones; este dispositivo sigue
@@ -734,6 +740,8 @@ export interface BillingStatus {
   nextPaymentDate: string | null
   accessUntil: string | null
   subscriptionId: string | null
+  // Plan otorgado por Stampa (precio promocional): paga `billedPlan`, tiene `plan`.
+  grantedPlan?: { plan: string; billedPlan: string } | null
 }
 
 export interface BillingPlan {
