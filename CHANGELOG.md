@@ -2,6 +2,20 @@
 
 Formato: la versión más nueva arriba. El panel y el backend llevan el mismo número; cómo se numera está en `docs/versiones.md` del backend.
 
+## 1.17.0 (10/12/2026) — Sumar un empleado con su link, sin QR
+
+Cada empleado usa su propio celular. El QR del link, al escanearlo con la cámara, abría el link en Safari y no en el ícono de inicio, y confundía.
+
+**Cambios**
+- Equipo: **Sumar** abre directo el alta de la persona. Se va la elección entre persona y celular del local, y el QR del link.
+- Al crear un empleado, la pantalla final trae su PIN y su link, con **Mandar por WhatsApp** y **Copiar link**. El PIN no va en el mensaje.
+- Cada empleado que escanea tiene **Mandar link** en su fila, para reenviarlo.
+- Los celulares ya vinculados siguen en la lista de Equipo con **Quitar**; la etiqueta pasa a "Celular vinculado".
+- La ayuda y el paso de la guía inicial explican cómo sumar un empleado.
+- La app de iPhone y su QR de vinculación quedan sin entrada hasta que se active.
+
+Pruebas: `tests/ui/equipo-sumar-sin-qr.spec.ts` (3, con la API simulada). Backend sigue en 1.16.1.
+
 ## 1.16.0 (09/12/2026) — Link fijo del escáner, plan otorgado y nueva imagen del link
 
 **Cambios**

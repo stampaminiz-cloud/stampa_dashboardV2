@@ -5,7 +5,6 @@ import QRCode from 'qrcode'
 import { apiGetTeam, apiCreateTeamMember, apiUpdateTeamMember, apiDeleteTeamMember, apiResendInvite, apiTeamActivity, apiGetLocations, apiGetScannerDevices, apiRemoveScannerDevice, type TeamActivity, type ScannerDevice } from '@/lib/api'
 import type { Location } from '@/lib/location'
 import { usePlan } from '@/data/plans'
-import { SCANNER_IOS_URL } from '@/lib/scanner'
 import { fixedLinkPath } from '@/lib/escaner'
 import { confirmar } from '@/lib/confirmar'
 
@@ -69,6 +68,52 @@ function shareByWhatsApp(url: string, place: string | null, who?: string) {
   window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank')
 }
 
+// ─── Link para entrar al escáner ──────────────────────────────────────────────
+// Cada empleado usa su propio celular: se le manda el link por WhatsApp o se
+// copia. Sin QR, que confunde (la cámara lo abre en Safari y no en el ícono).
+function LinkBox({ businessId, locs, selectedId, who }: { businessId: string; locs: Location[]; selectedId?: string | null; who?: string }) {
+  const [locId, setLocId] = useState((locs.find(l => l.id === selectedId) || locs.find(l => l.isPrimary) || locs[0])?.id || '')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const loc = locs.find(l => l.id === locId)
+  const multi = locs.length >= 2
+  const url = scannerUrl(businessId, loc?.id || null, !loc || loc.isPrimary)
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); setMsg({ ok: true, text: 'Link copiado. Pegalo en el chat con tu empleado.' }) }
+    catch { setMsg({ ok: false, text: 'No pudimos copiar el link. Copialo a mano.' }) }
+  }
+  return (
+    <>
+      {multi && (
+        <select className="us-input" style={{ marginBottom: 8 }} value={locId} onChange={e => setLocId(e.target.value)} aria-label="Sucursal del link">
+          {locs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      )}
+      <div className="us-linkbox">{url}</div>
+      {msg && <div className={msg.ok ? 'us-success' : 'us-error'} style={{ margin: '0 0 8px' }}>{msg.text}</div>}
+      <div className="us-modal-foot" style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>
+        <button className="s-btn s-btn--primary s-btn--sm" onClick={() => shareByWhatsApp(url, multi ? loc?.name || null : null, who)}>Mandar por WhatsApp</button>
+        <button className="s-btn s-btn--secondary s-btn--sm" onClick={copy}>Copiar link</button>
+      </div>
+    </>
+  )
+}
+
+function SendLinkModal({ businessId, locs, selectedId, user, onClose }: { businessId: string; locs: Location[]; selectedId?: string | null; user: StaffUser; onClose: () => void }) {
+  const first = user.name.trim().split(' ')[0]
+  return (
+    <div className="us-overlay" onClick={onClose}>
+      <div className="us-modal" onClick={e => e.stopPropagation()}>
+        <div className="us-modal-head">
+          <div className="us-modal-title">Link para {first}</div>
+          <button className="us-x" onClick={onClose} aria-label="Cerrar">×</button>
+        </div>
+        <div className="us-hint" style={{ margin: '0 0 8px' }}>Lo abre en su celular, lo agrega a la pantalla de inicio y entra con su PIN.</div>
+        <LinkBox businessId={businessId} locs={locs} selectedId={selectedId} who={first} />
+      </div>
+    </div>
+  )
+}
+
 // ─── Sumar a alguien (2 pasos) ────────────────────────────────────────────────
 // Paso 1: qué va a hacer (escanear en el mostrador o manejar el panel).
 // Paso 2: sus datos de acceso (PIN, o email para la invitación).
@@ -82,7 +127,6 @@ function AddPersonModal({ businessId, locs, selectedId, onClose, onAdd }: { busi
   const [done, setDone] = useState<{ inviteFailed?: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [locId, setLocId] = useState((locs.find(l => l.id === selectedId) || locs.find(l => l.isPrimary) || locs[0])?.id || '')
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
   const firstName = name.trim().split(' ')[0]
 
@@ -109,11 +153,6 @@ function AddPersonModal({ businessId, locs, selectedId, onClose, onAdd }: { busi
     } finally {
       setSaving(false)
     }
-  }
-
-  function sendLink() {
-    const loc = locs.find(l => l.id === locId)
-    shareByWhatsApp(scannerUrl(businessId, loc?.id || null, !loc || loc.isPrimary), locs.length >= 2 ? loc?.name || null : null, firstName)
   }
 
   return (
@@ -186,18 +225,9 @@ function AddPersonModal({ businessId, locs, selectedId, onClose, onAdd }: { busi
             <div className="us-label" style={{ marginTop: 16 }}>Su PIN</div>
             <div className="us-pin-box"><span className="us-pin-num">{pin}</span></div>
             <div className="us-hint">Anotalo o decíselo ahora: después no se vuelve a mostrar. Si lo olvida, le armás uno nuevo desde Equipo con "Nuevo PIN".</div>
-            <div className="us-label">¿Cómo entra?</div>
-            <div className="us-text" style={{ marginBottom: 8 }}>Si el celular del local ya está vinculado, entra con su PIN. Si no, mandale el link.</div>
-            {locs.length >= 2 && (
-              <select className="us-input" style={{ marginBottom: 8 }} value={locId} onChange={e => setLocId(e.target.value)} aria-label="Sucursal del celular">
-                {locs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            )}
-            {error && <div className="us-error" style={{ marginTop: 0, marginBottom: 8 }}>{error}</div>}
-            <div className="us-modal-foot">
-              <button className="s-btn s-btn--secondary s-btn--sm" onClick={sendLink}>Mandar link por WhatsApp</button>
-              <button className="s-btn s-btn--primary s-btn--sm" onClick={onClose}>Listo</button>
-            </div>
+            <div className="us-label">Su link para entrar</div>
+            <LinkBox businessId={businessId} locs={locs} selectedId={selectedId} who={firstName} />
+            <div className="us-modal-foot"><span /><button className="s-btn s-btn--primary s-btn--sm" onClick={onClose}>Listo</button></div>
           </>
         )}
 
@@ -269,6 +299,8 @@ function NewPinModal({ businessId, user, onClose }: { businessId: string; user: 
 }
 
 // ─── Vincular la app con un código QR ─────────────────────────────────────────
+// Sin entrada por ahora: vuelve cuando se active la app de iPhone en producción.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function ActivateDeviceModal({ businessId, locs, selectedId, onClose }: { businessId: string; locs: Location[]; selectedId?: string | null; onClose: () => void }) {
   const [qr, setQr] = useState('')
   const [locId, setLocId] = useState((locs.find(l => l.id === selectedId) || locs.find(l => l.isPrimary) || locs[0])?.id || '')
@@ -301,86 +333,6 @@ function ActivateDeviceModal({ businessId, locs, selectedId, onClose }: { busine
           <li>Listo: ese celular queda vinculado {locs.length >= 2 && loc ? `a ${loc.name}` : 'a este negocio'}. Cada empleado entra con su PIN{locs.length >= 2 ? ' y sus escaneos quedan en esa sucursal' : ''}.</li>
         </ol>
               </div>
-    </div>
-  )
-}
-
-// ─── Sumar un celular del local ───────────────────────────────────────────────
-// El dueño manda el link fijo del local (no vence) al celular; ese navegador queda
-// vinculado a la sucursal y cada empleado entra con su PIN. Los celulares ya
-// vinculados se ven en la lista de Equipo, donde también se quitan.
-function PhoneModal({ businessId, locs, selectedId, onClose, onLinkApp }: { businessId: string; locs: Location[]; selectedId?: string | null; onClose: () => void; onLinkApp: () => void }) {
-  const [locId, setLocId] = useState('')
-  const [qr, setQr] = useState('')
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const loc = locs.find(l => l.id === locId) || locs.find(l => l.id === selectedId) || locs.find(l => l.isPrimary) || locs[0]
-  const multi = locs.length >= 2
-  const url = scannerUrl(businessId, loc?.id || null, !loc || loc.isPrimary)
-
-  useEffect(() => {
-    QRCode.toDataURL(url, { width: 440, margin: 1, color: { dark: '#2B2620', light: '#FFFFFF' } }).then(setQr).catch(() => setQr(''))
-  }, [url])
-
-  async function copy() {
-    try { await navigator.clipboard.writeText(url); setMsg({ ok: true, text: 'Link copiado. Pegalo en el chat con tu empleado.' }) }
-    catch { setMsg({ ok: false, text: 'No pudimos copiar el link. Copialo a mano.' }) }
-  }
-  function downloadQr() {
-    const a = document.createElement('a')
-    a.href = qr; a.download = `escaner-${(multi ? loc?.name : '') || 'local'}.png`; a.click()
-  }
-
-  return (
-    <div className="us-overlay" onClick={onClose}>
-      <div className="us-modal" onClick={e => e.stopPropagation()}>
-        <div className="us-modal-head">
-          <div className="us-modal-title">Link del escáner del local</div>
-          <button className="us-x" onClick={onClose} aria-label="Cerrar">×</button>
-        </div>
-        {multi && (
-          <select className="us-input" value={loc?.id || ''} onChange={e => setLocId(e.target.value)} aria-label="Sucursal del celular" style={{ marginBottom: 12 }}>
-            {locs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
-        )}
-        <div className="us-qr">{qr ? <img src={qr} width={220} height={220} alt="QR del link del escáner web" /> : <div className="us-skel" style={{ width: 220, height: 220 }} />}</div>
-        <p className="us-text" style={{ margin: '0 0 6px', wordBreak: 'break-all' }}>{url}</p>
-        <div className="us-hint">Sirve siempre y para todos tus empleados. Cada uno lo abre una vez, lo agrega a su pantalla de inicio y entra con su PIN.</div>
-        {msg && <div className={msg.ok ? 'us-success' : 'us-error'} style={{ margin: '10px 0 0' }}>{msg.text}</div>}
-        <div className="us-modal-foot" style={{ flexWrap: 'wrap' }}>
-          <button className="s-btn s-btn--primary s-btn--sm" onClick={() => shareByWhatsApp(url, multi ? loc?.name || null : null)}>Mandar por WhatsApp</button>
-          <button className="s-btn s-btn--secondary s-btn--sm" onClick={copy}>Copiar link</button>
-          <button className="s-btn s-btn--secondary s-btn--sm" onClick={downloadQr} disabled={!qr}>Descargar QR</button>
-        </div>
-        {SCANNER_IOS_URL && (
-          <div className="us-hint">
-            ¿iPhone con la app? <a className="us-link" href={SCANNER_IOS_URL} target="_blank" rel="noreferrer">Descargar Stampa Escáner</a> · <button className="us-link" onClick={onLinkApp}>vincularla con un código QR</button>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-// ─── ¿Una persona o un celular? ───────────────────────────────────────────────
-function ChooseAddModal({ onClose, onPerson, onPhone }: { onClose: () => void; onPerson: () => void; onPhone: () => void }) {
-  return (
-    <div className="us-overlay" onClick={onClose}>
-      <div className="us-modal" onClick={e => e.stopPropagation()}>
-        <div className="us-modal-head">
-          <div className="us-modal-title">¿Qué querés sumar?</div>
-          <button className="us-x" onClick={onClose} aria-label="Cerrar">×</button>
-        </div>
-        <div className="us-roles">
-          <button className="us-role-opt" onClick={onPerson}>
-            <strong>Una persona</strong>
-            <span>Un empleado que escanea con su PIN, o un encargado del panel.</span>
-          </button>
-          <button className="us-role-opt" onClick={onPhone}>
-            <strong>Un celular del local</strong>
-            <span>El que está en el mostrador. Se vincula una vez con un link.</span>
-          </button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -460,9 +412,7 @@ export function UsersTab({ users: initUsers, businessId, owner, onChoosePlan, on
   const [loaded, setLoaded] = useState(false)
   const [filter, setFilter] = useState<'all' | 'manager' | 'scanner'>('all')
   const [showAdd, setShowAdd] = useState(false)
-  const [showLinkApp, setShowLinkApp] = useState(false)
-  const [showChoose, setShowChoose] = useState(false)
-  const [showPhone, setShowPhone] = useState(false)
+  const [linkOf, setLinkOf] = useState<StaffUser | null>(null)
   const [devices, setDevices] = useState<ScannerDevice[]>([])
   const [activityOf, setActivityOf] = useState<StaffUser | null>(null)
   const [pinOf, setPinOf] = useState<StaffUser | null>(null)
@@ -563,7 +513,7 @@ export function UsersTab({ users: initUsers, businessId, owner, onChoosePlan, on
               {teamLimit < 999 && <span className={`us-count${atLimit ? ' us-count--full' : ''}`}>{occupying} de {teamLimit} en tu plan</span>}
               {atLimit
                 ? (onChoosePlan && <button className="s-btn s-btn--secondary s-btn--sm" onClick={onChoosePlan}>Más lugares</button>)
-                : <button className="s-btn s-btn--primary s-btn--sm" onClick={() => setShowChoose(true)} disabled={!businessId}><Icon name="agregar" size={14} /> Sumar</button>}
+                : <button className="s-btn s-btn--primary s-btn--sm" onClick={() => setShowAdd(true)} disabled={!businessId}><Icon name="agregar" size={14} /> Sumar</button>}
             </div>
           </div>
 
@@ -624,7 +574,10 @@ export function UsersTab({ users: initUsers, businessId, owner, onChoosePlan, on
                       </button>
                     )}
                     {u.role === 'scanner' && u.status !== 'disabled' && (
-                      <button className="s-btn s-btn--secondary s-btn--sm" disabled={busyId === u.id} onClick={() => setPinOf(u)}>Nuevo PIN</button>
+                      <>
+                        <button className="s-btn s-btn--secondary s-btn--sm" disabled={busyId === u.id} onClick={() => setLinkOf(u)}>Mandar link</button>
+                        <button className="s-btn s-btn--secondary s-btn--sm" disabled={busyId === u.id} onClick={() => setPinOf(u)}>Nuevo PIN</button>
+                      </>
                     )}
                     <button className="s-btn s-btn--secondary s-btn--sm" disabled={busyId === u.id} onClick={() => toggleDisable(u)}>{u.status === 'disabled' ? 'Reactivar' : 'Deshabilitar'}</button>
                     <button className="s-btn s-btn--text s-btn--sm us-del" disabled={busyId === u.id} onClick={() => setConfirmDelete(u)}>Eliminar</button>
@@ -638,7 +591,7 @@ export function UsersTab({ users: initUsers, businessId, owner, onChoosePlan, on
                   <div className="us-av" style={{ background: 'var(--s-pino)' }}><Icon name="pantalla" size={16} /></div>
                   <div style={{ minWidth: 0 }}><div className="us-name">{d.label}</div><div className="us-sub">{d.location}</div></div>
                 </div>
-                <span className="us-badges"><span className="us-badge" style={{ color: 'var(--s-pino-texto)', background: 'var(--s-hueco)' }}>Celular del local</span></span>
+                <span className="us-badges"><span className="us-badge" style={{ color: 'var(--s-pino-texto)', background: 'var(--s-hueco)' }}>Celular vinculado</span></span>
                 <span className="us-activity">Vinculado {relTime(d.linkedAt)}{d.lastSeenAt ? ` · usado ${relTime(d.lastSeenAt)}` : ''}</span>
                 <span className="us-actions"><button className="s-btn s-btn--text s-btn--sm us-del" disabled={busyId === d.id} onClick={() => removeDevice(d)}>{busyId === d.id ? 'Quitando…' : 'Quitar'}</button></span>
               </div>
@@ -659,9 +612,7 @@ export function UsersTab({ users: initUsers, businessId, owner, onChoosePlan, on
         </div>
       </div>
 
-      {showChoose && <ChooseAddModal onClose={() => setShowChoose(false)} onPerson={() => { setShowChoose(false); setShowAdd(true) }} onPhone={() => { setShowChoose(false); setShowPhone(true) }} />}
-      {showPhone && businessId && <PhoneModal businessId={businessId} locs={locs} selectedId={selectedLocationId} onClose={() => { setShowPhone(false); loadDevices() }} onLinkApp={() => { setShowPhone(false); setShowLinkApp(true) }} />}
-      {showLinkApp && businessId && <ActivateDeviceModal businessId={businessId} locs={locs} selectedId={selectedLocationId} onClose={() => setShowLinkApp(false)} />}
+      {linkOf && businessId && <SendLinkModal businessId={businessId} locs={locs} selectedId={selectedLocationId} user={linkOf} onClose={() => setLinkOf(null)} />}
       {showAdd && businessId && <AddPersonModal businessId={businessId} locs={locs} selectedId={selectedLocationId} onClose={() => { setShowAdd(false); load() }} onAdd={u => setUsers(prev => [...prev, u])} />}
       {pinOf && businessId && <NewPinModal businessId={businessId} user={pinOf} onClose={() => setPinOf(null)} />}
       {activityOf && businessId && <ActivityPanel businessId={businessId} user={activityOf} onClose={() => setActivityOf(null)} onOpenCustomer={onOpenCustomer} />}
@@ -750,6 +701,7 @@ const CSS = `
   .us-text{font-size:13px;color:rgb(var(--s-tinta-rgb) / .7);line-height:1.6;margin-bottom:12px;}
   .us-error{padding:10px 14px;background:rgba(178,59,59,.08);border-radius:10px;font-size:12.5px;color:var(--s-error);margin-top:12px;line-height:1.5;}
   .us-success{padding:10px 14px;background:rgba(91,140,90,.12);border-radius:10px;font-size:12.5px;color:var(--s-listo);font-weight:600;margin-top:12px;line-height:1.5;}
+  .us-linkbox{font-size:13px;word-break:break-all;background:var(--s-salvia);border:1px solid rgb(var(--s-tinta-rgb) / .1);border-radius:10px;padding:9px 11px;margin:4px 0 8px;}
   .us-qr{display:flex;justify-content:center;background:var(--s-salvia);border:1px solid rgb(var(--s-tinta-rgb) / .1);border-radius:14px;padding:18px;margin-bottom:14px;}
   .us-qr img{border-radius:6px;background:var(--s-blanco);}
   .us-steps{margin:0 0 8px;padding-left:18px;font-size:12.5px;color:rgb(var(--s-tinta-rgb) / .75);line-height:1.6;}
