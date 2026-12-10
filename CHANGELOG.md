@@ -2,6 +2,16 @@
 
 Formato: la versión más nueva arriba. El panel y el backend llevan el mismo número; cómo se numera está en `docs/versiones.md` del backend.
 
+## 1.16.0 (09/12/2026) — Link fijo del escáner, plan otorgado y nueva imagen del link
+
+**Cambios**
+- Escáner: link fijo del local (`/escaner/l/<negocio>`), el mismo para todos los empleados. En iPhone pide agregarlo a la pantalla de inicio antes de vincular, y el ícono se vincula solo al abrirlo (en iOS el acceso directo guarda sus datos aparte de Safari, por eso antes volvía a pedir elegir empleado o administrador).
+- Equipo: el QR y el link del local están siempre a la vista, con WhatsApp, copiar y descargar QR. Invitar a alguien por WhatsApp manda el link fijo.
+- Plan otorgado: selector en /admin y planes con precio promocional.
+- Nueva imagen del preview del link (título de la landing y tarjeta, sin el monstruito).
+
+Pruebas: `tests/ui/escaner-link-fijo.spec.ts` (5, con la API simulada). Backend en 1.16.0.
+
 ## 1.15.2 (25/11/2026) — Empresas con bloques distintos
 
 **Cambios**
