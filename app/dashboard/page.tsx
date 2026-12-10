@@ -437,7 +437,7 @@ function OverviewTab({ t, analyticsData, detailedAnalytics, cards, setActive, is
   const STEPS = setup ? [
     { done: setup.hasCustomers, title: 'Compartí el link de tu formulario', body: 'Tus clientes se registran y se llevan la tarjeta a su Wallet.', cta: 'Ver mi formulario', tab: 'form' as TabId },
     !isManager && { done: setup.hasScanner, title: 'Sumá un empleado para escanear', body: 'Cada empleado entra con su propio PIN.', cta: 'Ir a Equipo', tab: 'users' as TabId },
-    !isManager && { done: setup.scannerUsed, title: 'Activá el celular del local', body: 'En Equipo, mandá el link por WhatsApp al celular del local y abrilo ahí.', cta: 'Ir a Equipo', tab: 'users' as TabId },
+    !isManager && { done: setup.scannerUsed, title: 'Sumá a tu primer empleado', body: 'En Equipo, tocá Sumar, creale un PIN y mandale el link por WhatsApp.', cta: 'Ir a Equipo', tab: 'users' as TabId },
     { done: setup.hasVisits, title: 'Escaneá la tarjeta de tu primer cliente', body: 'Con la app, sumale su primer sello, puntos o visita.', cta: null, tab: null },
   ].filter(Boolean) as { done: boolean; title: string; body: string; cta: string | null; tab: TabId | null }[] : []
   // WhatsApp es opcional: se ofrece, pero no cuenta ni deja la tarjeta abierta.
@@ -450,7 +450,7 @@ function OverviewTab({ t, analyticsData, detailedAnalytics, cards, setActive, is
   const TOUR: Record<string, TourStep> = {
     'Compartí el link de tu formulario': { target: 'nav-form', title: 'Compartí tu formulario', body: 'Tus clientes se anotan desde el link y se llevan la tarjeta.' },
     'Sumá un empleado para escanear': { target: 'nav-users', title: 'Sumá un empleado', body: 'Entra con su propio PIN para escanear.' },
-    'Activá el celular del local': { target: 'nav-users', title: 'Activá el celular del local', body: 'Mandá el link por WhatsApp y abrilo en ese celular.' },
+    'Sumá a tu primer empleado': { target: 'nav-users', title: 'Sumá a tu primer empleado', body: 'Tocá Sumar, creale un PIN y mandale el link por WhatsApp.' },
     'Escaneá la tarjeta de tu primer cliente': { target: 'setup-card', title: 'Escaneá tu primera tarjeta', body: 'Con la tarjeta de un cliente, sumale su primer sello.' },
   }
   const tourSteps = STEPS.filter(s => !s.done).map(s => TOUR[s.title]).filter(Boolean)
