@@ -9,8 +9,8 @@ export interface TabHelp { title: string; items: HelpItem[] }
 
 export const HELP: Record<string, TabHelp> = {
   users: { title: 'Ayuda de Equipo', items: [
-    { q: '¿Cómo activo el celular del local?', a: 'En "Celulares del local", tocá "Mandar link por WhatsApp" y abrilo en ese celular. Se hace una sola vez por celular; después cada empleado entra con su PIN.' },
-    { q: '¿Cómo entra cada persona?', a: 'El empleado, con un PIN de 4 números en el celular del local. El encargado y el dueño, con su email y contraseña. Cada persona entra con lo suyo y se sabe quién hizo qué.' },
+    { q: '¿Cómo le doy acceso al escáner a un empleado?', a: 'En Equipo, tocá "Sumar", elegí "Escanea en el mostrador", ponele nombre y creá su PIN. Después mandale el link por WhatsApp: lo abre en su celular, lo agrega a la pantalla de inicio y entra con su PIN. Si lo pierde, tenés "Mandar link" en su fila.' },
+    { q: '¿Cómo entra cada persona?', a: 'El empleado, con un PIN de 4 números en su propio celular. El encargado y el dueño, con su email y contraseña. Cada persona entra con lo suyo y se sabe quién hizo qué.' },
     { q: '¿Y si alguien olvidó su PIN?', a: 'Elegí a la persona en la lista y tocá "Nuevo PIN". El anterior deja de servir y el nuevo se muestra una sola vez.' },
     { q: '¿Cuánto dura el link del escáner?', a: 'No vence: es el mismo para todos los celulares del local. Cada empleado lo abre una vez, lo agrega a su pantalla de inicio y entra con su PIN. Si un celular se pierde, quitalo desde Equipo.' },
     { q: '¿Qué sucursales ve cada encargado?', a: 'Con una sola, Inicio, Analítica, Clientes y Premios le muestran solo esa sucursal. Con "Todas", ve todo.' },
