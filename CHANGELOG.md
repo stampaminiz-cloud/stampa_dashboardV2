@@ -2,6 +2,32 @@
 
 Formato: la versión más nueva arriba. El panel y el backend llevan el mismo número; cómo se numera está en `docs/versiones.md` del backend.
 
+## 1.15.2 (25/11/2026) — Empresas con bloques distintos
+
+**Cambios**
+- Empresas: "Para cadenas, y para todo lo que se parece" es ahora un selector. Tocás un rubro (Eventos, Gimnasios, Tiendas, Gastronomía, Belleza u otro) y cambian el título, el texto, tres puntos y una tarjeta de ejemplo. Los textos son un primer borrador.
+- Empresas: "Lo que necesita una empresa" pasa a una lista de dos columnas con tilde, sin tarjetas con íconos grandes.
+- Empresas: "En marcha en semanas" es una línea de tiempo con Semana 1 a 4 (vertical en el celular).
+- Arreglo: el logo STAMPA de la barra de Empresas heredaba el fondo gris de la etiqueta "Empresas" (un `span` dentro de `.l2-ebrand`); ahora la etiqueta tiene su propia clase.
+
+## 1.15.1 (25/11/2026) — Empresas alineada con la landing
+
+**Cambios**
+- Empresas: la barra suma el botón de sol y luna, "Ingresar" como link discreto y el menú en el celular. En el celular se esconden el botón de demo (queda el del título) y la etiqueta "Empresas" para que no se desborde.
+- Empresas: modo oscuro. Sigue el tema que elegiste en la landing; las barras, filas, tarjetas, formulario y chips usan los colores del sistema (antes tenían el blanco fijo).
+- Empresas: "En marcha en semanas" sin los números 01 al 04; cada paso lleva un ícono.
+- Empresas: sección "Para cadenas, y para todo lo que se parece" con productoras de eventos, gimnasios y clubes, tiendas y marcas, gastronomía, belleza y bienestar, y "¿Otro rubro?". Los textos son un primer borrador.
+- Empresas: el pie tiene la estructura del de la landing (logo, frase, botón a la demo y tres columnas). "Ver planes" lleva a los precios; se fue "Stampa para negocios".
+- El logo STAMPA es texto en la letra de la marca (`components/brand/Wordmark.tsx`) en la landing, Empresas, el ingreso, el registro y el onboarding. Se terminó la imagen `wordmark.png` con la M deformada.
+
+## 1.15.0 (20/11/2026) — Tarjeta del local
+
+**Cambios**
+- Diseño: la opción de Nueva tarjeta se llama "Tarjeta del local" y arranca con el nombre del negocio.
+- Clientes: en la ficha de un socio, "Dar de baja" y "Eliminar" (para siempre, con confirmación en rojo). La ficha se cierra al eliminar. "Volver a sumarlo" también anda para quien se agregó directo.
+- Diálogos propios con el estilo de Stampa en lugar de los del navegador (`lib/confirmar.tsx`): 11 lugares entre el panel y la web app del escáner.
+- Los ejemplos de los campos siguen el rubro del negocio (`lib/ejemplos.tsx`): un gimnasio ve "Clase gratis" y "Día de invitado", no café. En Premios, Diseño, Notificaciones y el onboarding.
+
 ## 1.14.1 (20/11/2026) — Pase único (Club VIP)
 
 **Cambios**

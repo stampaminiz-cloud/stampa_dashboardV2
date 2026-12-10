@@ -2,10 +2,11 @@
 import { Icon } from '@/components/ui/Icon'
 import React, { useState, useEffect } from 'react'
 import QRCode from 'qrcode'
-import { apiGetTeam, apiCreateTeamMember, apiUpdateTeamMember, apiDeleteTeamMember, apiResendInvite, apiTeamActivity, apiGetLocations, apiCreateScannerLink, apiGetScannerDevices, apiRemoveScannerDevice, type TeamActivity, type ScannerDevice } from '@/lib/api'
+import { apiGetTeam, apiCreateTeamMember, apiUpdateTeamMember, apiDeleteTeamMember, apiResendInvite, apiTeamActivity, apiGetLocations, apiGetScannerDevices, apiRemoveScannerDevice, type TeamActivity, type ScannerDevice } from '@/lib/api'
 import type { Location } from '@/lib/location'
 import { usePlan } from '@/data/plans'
 import { SCANNER_IOS_URL } from '@/lib/scanner'
+import { fixedLinkPath } from '@/lib/escaner'
 import { confirmar } from '@/lib/confirmar'
 
 // Equipo, en dos bloques:
@@ -58,21 +59,14 @@ const mapUser = (u: any): StaffUser => ({
 })
 const newPin = () => Math.floor(1000 + Math.random() * 9000).toString()
 
-// Link del escáner web por WhatsApp. La pestaña se abre en el mismo toque (si
-// no, el navegador la bloquea) y recién después se crea el link. El PIN nunca
-// va en el mensaje: se lo dice el dueño en persona.
-async function shareByWhatsApp(businessId: string, locationId: string | null, place: string | null, who?: string) {
-  const tab = window.open('', '_blank')
-  try {
-    const r = await apiCreateScannerLink(businessId, locationId)
-    const msg = `Hola${who ? ` ${who}` : ''}, con este link usás el escáner de Stampa${place ? ` en ${place}` : ''} desde tu celular, sin bajar ninguna app:\n${r.url}\n\nVale 24 horas y es para un solo celular. Después entrás con tu PIN.`
-    const wa = `https://wa.me/?text=${encodeURIComponent(msg)}`
-    if (tab) tab.location.href = wa; else window.location.href = wa
-    return r
-  } catch (err) {
-    tab?.close()
-    throw err
-  }
+// Link fijo del escáner web del local: sirve siempre y para todos los
+// celulares (la sucursal principal va sin código de sucursal). El PIN nunca va
+// en el mensaje: se lo dice el dueño en persona.
+const scannerUrl = (businessId: string, locationId: string | null, isPrimary = true) => `${window.location.origin}${fixedLinkPath(businessId, isPrimary ? null : locationId)}`
+
+function shareByWhatsApp(url: string, place: string | null, who?: string) {
+  const msg = `Hola${who ? ` ${who}` : ''}, con este link usás el escáner de Stampa${place ? ` en ${place}` : ''} desde tu celular, sin bajar ninguna app:\n${url}\n\nAbrilo en tu celular, agregalo a la pantalla de inicio y entrá con tu PIN.`
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank')
 }
 
 // ─── Sumar a alguien (2 pasos) ────────────────────────────────────────────────
@@ -89,7 +83,6 @@ function AddPersonModal({ businessId, locs, selectedId, onClose, onAdd }: { busi
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [locId, setLocId] = useState((locs.find(l => l.id === selectedId) || locs.find(l => l.isPrimary) || locs[0])?.id || '')
-  const [sending, setSending] = useState(false)
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
   const firstName = name.trim().split(' ')[0]
 
@@ -118,14 +111,9 @@ function AddPersonModal({ businessId, locs, selectedId, onClose, onAdd }: { busi
     }
   }
 
-  async function sendLink() {
-    setSending(true); setError(null)
-    try {
-      const loc = locs.find(l => l.id === locId)
-      await shareByWhatsApp(businessId, loc?.id || null, locs.length >= 2 ? loc?.name || null : null, firstName)
-    } catch (err: any) {
-      setError(err?.error || 'No pudimos crear el link. Probá de nuevo.')
-    } finally { setSending(false) }
+  function sendLink() {
+    const loc = locs.find(l => l.id === locId)
+    shareByWhatsApp(scannerUrl(businessId, loc?.id || null, !loc || loc.isPrimary), locs.length >= 2 ? loc?.name || null : null, firstName)
   }
 
   return (
@@ -207,7 +195,7 @@ function AddPersonModal({ businessId, locs, selectedId, onClose, onAdd }: { busi
             )}
             {error && <div className="us-error" style={{ marginTop: 0, marginBottom: 8 }}>{error}</div>}
             <div className="us-modal-foot">
-              <button className="s-btn s-btn--secondary s-btn--sm" onClick={sendLink} disabled={sending}>{sending ? 'Creando…' : 'Mandar link por WhatsApp'}</button>
+              <button className="s-btn s-btn--secondary s-btn--sm" onClick={sendLink}>Mandar link por WhatsApp</button>
               <button className="s-btn s-btn--primary s-btn--sm" onClick={onClose}>Listo</button>
             </div>
           </>
@@ -318,74 +306,55 @@ function ActivateDeviceModal({ businessId, locs, selectedId, onClose }: { busine
 }
 
 // ─── Sumar un celular del local ───────────────────────────────────────────────
-// El dueño manda un link (un solo uso, 24 h) al celular; ese navegador queda
+// El dueño manda el link fijo del local (no vence) al celular; ese navegador queda
 // vinculado a la sucursal y cada empleado entra con su PIN. Los celulares ya
 // vinculados se ven en la lista de Equipo, donde también se quitan.
 function PhoneModal({ businessId, locs, selectedId, onClose, onLinkApp }: { businessId: string; locs: Location[]; selectedId?: string | null; onClose: () => void; onLinkApp: () => void }) {
   const [locId, setLocId] = useState('')
-  const [qr, setQr] = useState<{ img: string; place: string } | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  const [qr, setQr] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const loc = locs.find(l => l.id === locId) || locs.find(l => l.id === selectedId) || locs.find(l => l.isPrimary) || locs[0]
   const multi = locs.length >= 2
+  const url = scannerUrl(businessId, loc?.id || null, !loc || loc.isPrimary)
 
-  async function act(kind: 'whatsapp' | 'copy' | 'qr') {
-    setBusy(kind); setMsg(null)
-    try {
-      if (kind === 'whatsapp') {
-        await shareByWhatsApp(businessId, loc?.id || null, multi ? loc?.name || null : null)
-      } else {
-        const r = await apiCreateScannerLink(businessId, loc?.id || null)
-        if (kind === 'copy') {
-          await navigator.clipboard.writeText(r.url)
-          setMsg({ ok: true, text: 'Link copiado. Pegalo en el chat con tu empleado.' })
-        } else {
-          setQr({ img: await QRCode.toDataURL(r.url, { width: 440, margin: 1, color: { dark: '#2B2620', light: '#FFFFFF' } }), place: r.location.name })
-        }
-      }
-    } catch (err: any) {
-      setMsg({ ok: false, text: err?.error || 'No pudimos crear el link. Probá de nuevo.' })
-    } finally { setBusy(null) }
+  useEffect(() => {
+    QRCode.toDataURL(url, { width: 440, margin: 1, color: { dark: '#2B2620', light: '#FFFFFF' } }).then(setQr).catch(() => setQr(''))
+  }, [url])
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); setMsg({ ok: true, text: 'Link copiado. Pegalo en el chat con tu empleado.' }) }
+    catch { setMsg({ ok: false, text: 'No pudimos copiar el link. Copialo a mano.' }) }
+  }
+  function downloadQr() {
+    const a = document.createElement('a')
+    a.href = qr; a.download = `escaner-${(multi ? loc?.name : '') || 'local'}.png`; a.click()
   }
 
   return (
     <div className="us-overlay" onClick={onClose}>
       <div className="us-modal" onClick={e => e.stopPropagation()}>
         <div className="us-modal-head">
-          <div className="us-modal-title">Vincular un celular del local</div>
+          <div className="us-modal-title">Link del escáner del local</div>
           <button className="us-x" onClick={onClose} aria-label="Cerrar">×</button>
         </div>
-        {qr ? (
-          <>
-            <div className="us-qr"><img src={qr.img} width={220} height={220} alt="QR del link del escáner web" /></div>
-            <ol className="us-steps">
-              <li>Abrí la cámara del celular del local y apuntá a este código.</li>
-              <li>Tocá el link que aparece.</li>
-              <li>Entrá con tu PIN. Ese celular queda vinculado{multi ? ` a ${qr.place}` : ''}.</li>
-            </ol>
-            <div className="us-hint">Un solo celular. Vence en 24 horas.</div>
-            <div className="us-modal-foot"><button className="us-link" onClick={() => setQr(null)}>Volver</button><button className="s-btn s-btn--primary s-btn--sm" onClick={onClose}>Listo</button></div>
-          </>
-        ) : (
-          <>
-            <p className="us-text" style={{ marginTop: 0 }}>Mandá el link y abrilo en el celular del local. Sirve una vez y dura 24 horas.</p>
-            {multi && (
-              <select className="us-input" value={loc?.id || ''} onChange={e => setLocId(e.target.value)} aria-label="Sucursal del celular">
-                {locs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            )}
-            {msg && <div className={msg.ok ? 'us-success' : 'us-error'} style={{ margin: '10px 0 0' }}>{msg.text}</div>}
-            <div className="us-modal-foot" style={{ flexWrap: 'wrap' }}>
-              <button className="s-btn s-btn--primary s-btn--sm" onClick={() => act('whatsapp')} disabled={!!busy}>{busy === 'whatsapp' ? 'Creando…' : 'Mandar por WhatsApp'}</button>
-              <button className="s-btn s-btn--secondary s-btn--sm" onClick={() => act('copy')} disabled={!!busy}>Copiar link</button>
-              <button className="s-btn s-btn--secondary s-btn--sm" onClick={() => act('qr')} disabled={!!busy}>Mostrar QR</button>
-            </div>
-            {SCANNER_IOS_URL && (
-              <div className="us-hint">
-                ¿iPhone con la app? <a className="us-link" href={SCANNER_IOS_URL} target="_blank" rel="noreferrer">Descargar Stampa Escáner</a> · <button className="us-link" onClick={onLinkApp}>vincularla con un código QR</button>
-              </div>
-            )}
-          </>
+        {multi && (
+          <select className="us-input" value={loc?.id || ''} onChange={e => setLocId(e.target.value)} aria-label="Sucursal del celular" style={{ marginBottom: 12 }}>
+            {locs.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        )}
+        <div className="us-qr">{qr ? <img src={qr} width={220} height={220} alt="QR del link del escáner web" /> : <div className="us-skel" style={{ width: 220, height: 220 }} />}</div>
+        <p className="us-text" style={{ margin: '0 0 6px', wordBreak: 'break-all' }}>{url}</p>
+        <div className="us-hint">Sirve siempre y para todos tus empleados. Cada uno lo abre una vez, lo agrega a su pantalla de inicio y entra con su PIN.</div>
+        {msg && <div className={msg.ok ? 'us-success' : 'us-error'} style={{ margin: '10px 0 0' }}>{msg.text}</div>}
+        <div className="us-modal-foot" style={{ flexWrap: 'wrap' }}>
+          <button className="s-btn s-btn--primary s-btn--sm" onClick={() => shareByWhatsApp(url, multi ? loc?.name || null : null)}>Mandar por WhatsApp</button>
+          <button className="s-btn s-btn--secondary s-btn--sm" onClick={copy}>Copiar link</button>
+          <button className="s-btn s-btn--secondary s-btn--sm" onClick={downloadQr} disabled={!qr}>Descargar QR</button>
+        </div>
+        {SCANNER_IOS_URL && (
+          <div className="us-hint">
+            ¿iPhone con la app? <a className="us-link" href={SCANNER_IOS_URL} target="_blank" rel="noreferrer">Descargar Stampa Escáner</a> · <button className="us-link" onClick={onLinkApp}>vincularla con un código QR</button>
+          </div>
         )}
       </div>
     </div>
