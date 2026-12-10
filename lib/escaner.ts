@@ -43,6 +43,15 @@ export const setTipPending = (v: boolean) => write(K_TIP, v ? true : null)
 export const sawWelcome = (id: string) => (read<string[]>(K_ONBOARDED) || []).includes(id)
 export const markWelcome = (id: string) => write(K_ONBOARDED, [...new Set([...(read<string[]>(K_ONBOARDED) || []), id])].slice(-30))
 
+// ─── Link fijo del local ──────────────────────────────────────────────────────
+// /escaner/l/<negocio> o /escaner/l/<negocio>-<sucursal>: sirve siempre y para
+// todos los celulares del local (lo único que protege es el PIN).
+export function parseLinkCode(code: string) {
+  const m = /^([a-f0-9]{24})(?:-([a-f0-9]{24}))?$/i.exec(code || '')
+  return m ? { businessId: m[1], locationId: m[2] || null } : null
+}
+export const fixedLinkPath = (businessId: string, locationId?: string | null) => `/escaner/l/${businessId}${locationId ? `-${locationId}` : ''}`
+
 // ─── Tipos (mismos que la app) ───────────────────────────────────────────────
 export type CardType = 'stamp' | 'points' | 'membership'
 export interface Tier { id: string; name: string; threshold: number; perk?: string; color?: string; bg?: string; icon?: string }
@@ -119,6 +128,8 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
 
 export const escaner = {
   claimLink: (token: string) => request<{ deviceKey: string; business: { id: string; name: string }; location: { id: string; name: string } }>('POST', '/api/auth/scanner-link/claim', { token }, false),
+  openLink: (businessId: string, locationId?: string | null) =>
+    request<{ deviceKey: string; business: { id: string; name: string }; location: { id: string; name: string } }>('POST', '/api/auth/scanner-link/open', { businessId, ...(locationId ? { locationId } : {}) }, false),
   publicBusiness: (businessId: string, locationId?: string | null) =>
     request<{ business: { id: string; name: string }; branch?: { multi: boolean; name: string | null } | null }>('GET', `/api/businesses/${businessId}/public${locationId ? `?s=${encodeURIComponent(locationId)}` : ''}`, undefined, false),
   login: (d: Device, pin: string) =>
