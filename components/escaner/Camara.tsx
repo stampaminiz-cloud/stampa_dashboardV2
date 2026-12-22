@@ -6,6 +6,7 @@
 // Después de leer un código se pausa hasta que el padre la vuelva a
 // habilitar (paused=false), así no lee el mismo QR diez veces seguidas.
 import { useEffect, useRef, useState } from 'react'
+import { vigilarEncendido } from '../../lib/camara'
 
 type Scanner = { start(): Promise<void>; stop(): void; destroy(): void; hasFlash(): Promise<boolean>; toggleFlash(): Promise<void>; isFlashOn(): boolean }
 
@@ -31,17 +32,22 @@ export function Camara({ onCode, paused }: { onCode: (text: string) => void; pau
         onCodeRef.current(r.data)
       }, { returnDetailedScanResult: true, preferredCamera: 'environment', maxScansPerSecond: 8, highlightScanRegion: false, highlightCodeOutline: false })
       scanner.current = s as unknown as Scanner
-      try {
-        await s.start()
-        if (cancelled) return
-        setState('on')
-        setFlash({ available: await s.hasFlash().catch(() => false), on: false })
-      } catch {
-        if (!cancelled) setState('denied')
-      }
+      vigilarEncendido(s,
+        () => {
+          if (cancelled) return
+          setState('on')
+          s.hasFlash().catch(() => false).then(available => { if (!cancelled) setFlash({ available, on: false }) })
+        },
+        () => { if (!cancelled) setState('denied') })
+      s.start().catch(() => { /* ya lo avisa vigilarEncendido */ })
     })()
     return () => { cancelled = true; scanner.current?.destroy(); scanner.current = null }
   }, [])
+
+  function reintentar() {
+    setState('starting')
+    scanner.current?.start().catch(() => { /* ya lo avisa vigilarEncendido */ })
+  }
 
   async function toggleFlash() {
     const s = scanner.current
@@ -56,7 +62,8 @@ export function Camara({ onCode, paused }: { onCode: (text: string) => void; pau
       {state === 'denied' && (
         <div className="esc-cam-msg">
           <b>No pudimos usar la cámara.</b>
-          Tocá &quot;Permitir&quot; en el aviso del navegador (o en el candado de la barra de arriba) y recargá la página. Mientras tanto, usá Buscar.
+          Tocá &quot;Permitir&quot; en el aviso del navegador (o en el candado de la barra de arriba) y después Reintentar. Mientras tanto, usá Buscar.
+          <button className="esc-pill" style={{ marginTop: 8, color: 'var(--ink)' }} onClick={reintentar}>Reintentar</button>
         </div>
       )}
       {state === 'none' && <div className="esc-cam-msg"><b>Este dispositivo no tiene cámara.</b>Usá Buscar para encontrar al cliente.</div>}

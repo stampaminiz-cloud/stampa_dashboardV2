@@ -12,6 +12,7 @@
 // apague, vuelve a consultar al backend cada minuto (se entera si el dueño la
 // desactivó o la quitó) y se recarga sola de vez en cuando.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { vigilarEncendido } from '../../lib/camara'
 import { Icon } from '@/components/ui/Icon'
 import { beep } from '@/lib/escaner'
 import { getScreen, setScreen, pantalla, ScreenError, type BrandCard, type CatalogRow, type ScanResult, type ScreenStatus, type TierLook } from '@/lib/pantalla'
@@ -435,10 +436,16 @@ function PantallaCamara({ active, onCode }: { active: boolean; onCode: (text: st
         returnDetailedScanResult: true, preferredCamera: 'user', maxScansPerSecond: 6, highlightScanRegion: false, highlightCodeOutline: false,
       })
       scanner.current = s as unknown as QrScannerLike
-      try { await s.start(); if (!cancelled) setState('on') } catch { if (!cancelled) setState('denied') }
+      vigilarEncendido(s, () => { if (!cancelled) setState('on') }, () => { if (!cancelled) setState('denied') })
+      s.start().catch(() => { /* ya lo avisa vigilarEncendido */ })
     })()
     return () => { cancelled = true; scanner.current?.destroy(); scanner.current = null }
   }, [])
+
+  function reintentar() {
+    setState('starting')
+    scanner.current?.start().catch(() => { /* ya lo avisa vigilarEncendido */ })
+  }
 
   return (
     <div className="pan-cam">
@@ -446,7 +453,7 @@ function PantallaCamara({ active, onCode }: { active: boolean; onCode: (text: st
       <div className="pan-cam-in">
         <video ref={video} muted playsInline />
         {state === 'starting' && <span className="pan-cam-msg">Prendiendo la cámara...</span>}
-        {state === 'denied' && <span className="pan-cam-msg">Permití la cámara en el navegador y recargá la página.</span>}
+        {state === 'denied' && <span className="pan-cam-msg">Permití la cámara en el navegador.<button className="pan-retry" onClick={reintentar}>Reintentar</button></span>}
         {state === 'none' && <span className="pan-cam-msg">Este dispositivo no tiene cámara.</span>}
       </div>
     </div>
@@ -478,6 +485,7 @@ export const PANTALLA_CSS = `
 .pan-cam-in{position:absolute;inset:9%;border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--fg) 12%,transparent);display:flex;align-items:center;justify-content:center}
 .pan-cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .pan-cam-msg{position:relative;padding:12px;font-size:14px;text-align:center;opacity:.85}
+.pan-retry{display:block;margin:10px auto 0;font:700 14px var(--font-body,system-ui);padding:9px 18px;border-radius:99px;border:0;background:var(--fg);color:var(--bg);cursor:pointer}
 
 .pan-strip{display:grid;gap:clamp(10px,2vw,20px);width:min(460px,88vw)}
 .pan-strip span{aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px dashed color-mix(in srgb,var(--fg) 45%,transparent);color:var(--bg)}
