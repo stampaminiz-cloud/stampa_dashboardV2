@@ -2,6 +2,15 @@
 
 Formato: la versión más nueva arriba. El panel y el backend llevan el mismo número; cómo se numera está en `docs/versiones.md` del backend.
 
+## 1.17.1 (22/12/2026) — El escáner avisa si la cámara no vuelve
+
+La cámara se apaga al salir de la pestaña y se prende sola al volver. Si el celular no la devolvía, quedaba la pantalla en negro sin ningún aviso (Sentry 22/12, "Camera not found.").
+
+**Arreglos**
+- Escáner y pantalla del mostrador: si la cámara no prende, sale el aviso con un botón **Reintentar**, sin recargar la página.
+
+Pruebas: `tests/ui/escaner-camara.spec.ts` (2, nuevas).
+
 ## 1.17.0 (10/12/2026) — Sumar un empleado con su link, sin QR
 
 Cada empleado usa su propio celular. El QR del link, al escanearlo con la cámara, abría el link en Safari y no en el ícono de inicio, y confundía.
